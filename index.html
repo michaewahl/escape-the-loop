@@ -410,6 +410,8 @@ dialog::backdrop { background: rgb(8 12 22 / 0.6); }
 .bar > .actions { flex: none; gap: 0.5rem; }
 .go { position: sticky; bottom: 0; z-index: 2; background: var(--surface); } .go .btn { max-width: 100%; white-space: normal; }
 .note { padding: 0.875rem 1.125rem; border-radius: 0.875rem; background: var(--d-soft); }
+#unsaved { width: calc(100% - 2rem); max-width: 46rem; margin: 0 auto 1rem; } #unsaved[hidden] { display: none; }
+[data-docked] #unsaved { margin-left: 1.25rem; max-width: calc(100vw - var(--side) - 3.75rem); }
 .note.bad { background: var(--amber-soft); border: 2px solid var(--amber-line); }
 .more { position: absolute; right: 1rem; top: -2.25rem; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--ink); color: var(--surface); box-shadow: 0 0 0 0.25rem var(--surface); } .more svg { width: 1.25rem; } .more[hidden] { display: none; }
 .belongs li { display: grid; gap: 0.125rem; }
@@ -647,6 +649,7 @@ display.moreContrast.addEventListener("change", () => display.apply());
     <button class="btn sm" data-open="display">Display</button>
   </nav>
 </header>
+<p id="unsaved" class="note bad" role="status" hidden>This browser isn't saving your place, so keep this tab open until you're out. A private window or blocked site data can cause this.</p>
 <p id="said" class="sr" role="status"></p>
 <main id="stage">
   <div id="picture" class="picture">
@@ -1691,6 +1694,16 @@ function shuffle(items, random = Math.random) {
 // `seen` and `weak` carry over from earlier games, so the next one brings new questions and starts with what was missed.
 const newGame = ({ seen = {}, weak = [], escapes = [] } = {}) => ({ version: 1, seconds: 0, locks: {}, topics: {}, traps: {}, door: null, escaped: false, seen, weak, escapes });
 
+// Saves the game and says whether it worked. Even asking for storage can fail when a browser blocks it, so `storage` is a function.
+function keep(storage, key, game) {
+  try {
+    storage().setItem(key, JSON.stringify(game));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const lockId = (room, lock) => `${room.id}.${lock.id}`;
 const isFixed = (game, room, lock) => Boolean(game.locks[lockId(room, lock)]?.fixed);
 const fixedIn = (game, room) => room.locks.filter((lock) => isFixed(game, room, lock)).length;
@@ -1986,9 +1999,7 @@ function load() {
   return newGame();
 }
 function save() {
-  try {
-    localStorage.setItem(SAVE, JSON.stringify(game));
-  } catch {} // private windows can refuse; the game still works until the page closes
+  $("unsaved").hidden = keep(() => localStorage, SAVE, game);
 }
 
 // Only time spent playing counts, so a game left open overnight doesn't show ten hours.
@@ -2124,7 +2135,7 @@ function drawMap() {
       <h2 class="big">Otto locked you in.</h2>
       <p>You're the last one here, and Otto runs the building. Fix five rooms to get out. One tip: Otto's advice is always wrong.</p>
       <div class="actions"><button class="btn main-btn" id="begin">Start fixing</button></div>
-      <p class="small soft">Each room is one area of the CCAR-F exam, and takes about 10 minutes. Your place is saved.</p>
+      <p class="small soft">Each room is one area of the CCAR-F exam, and takes about 10 minutes.${$("unsaved").hidden ? " Your place is saved." : ""}</p>
     </div>`;
     return;
   }
@@ -3003,6 +3014,7 @@ document.addEventListener("keydown", (event) => {
 const goBackOnScreen = () => Boolean($("panel").querySelector("[data-back]"));
 
 view = game.escaped ? "dawn" : "map";
+save(); // so a browser that refuses says so before the first room
 draw();
 </script>
 </body>
